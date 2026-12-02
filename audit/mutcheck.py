@@ -1,6 +1,6 @@
 """mutcheck：反向验证测试有效性（SOP §4.2）.
 
-做法：把实现故意改成 8 种典型缺陷，逐个跑 pytest，**必须失败**。
+做法：把实现故意改成 12 种典型缺陷，逐个跑 pytest，**必须失败**。
 如果某个缺陷下测试仍然全绿，说明测试没守住它——那才是真正的缺陷。
 
 用法：
@@ -88,6 +88,20 @@ MUTATIONS: list[tuple[str, str, str, str, str]] = [
         "        out.setdefault(service, set()).add(digest)",
         "        out.setdefault(service, set())\n        if not out[service]:\n            out[service].add(digest)",
     ),
+    (
+        "M11",
+        "头名不做小写归一（HTTP 头名大小写不敏感被破坏）",
+        "gw_auth/middleware.py",
+        '        name = raw_name.decode("latin-1").lower()',
+        '        name = raw_name.decode("latin-1")',
+    ),
+    (
+        "M12",
+        "重复鉴权头改成『取末值』宽容处理（失败关闭被改成失败开放）",
+        "gw_auth/middleware.py",
+        "        if name in out:\n            duplicates.add(name)\n            continue\n        out[name] = raw_value.decode(\"latin-1\")",
+        "        out[name] = raw_value.decode(\"latin-1\")",
+    ),
 ]
 
 TARGET_TESTS = {
@@ -101,6 +115,8 @@ TARGET_TESTS = {
     "M8": "tests/test_ac2_user_signature.py::test_signature_matches_openssl_vector",
     "M9": "tests/test_ac1_service_credentials_and_feature_authz.py::test_ac1_raw_hash_as_token_returns_401",
     "M10": "tests/test_config_parsing.py::test_parse_service_tokens_allows_two_hashes_for_same_service",
+    "M11": "tests/test_middleware_ordering.py::test_header_names_are_case_insensitive",
+    "M12": "tests/test_middleware_ordering.py::test_duplicate_auth_headers_are_rejected",
 }
 
 

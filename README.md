@@ -25,7 +25,7 @@ python -m pytest -v           # 看每条用例名
 用于验收标准 4 的日志脱敏检查。
 
 ```
-89 passed in 0.73s
+92 passed in 0.86s
 ```
 
 （2026-12-02 本机实跑，Python 3.13.14，`python -m pytest` 输出的汇总行。
@@ -197,13 +197,16 @@ def quota(ctx=Depends(require_feature("ai.quota.read", provider))): ...
 | 3 | `GW_KILL_SWITCH=true` 后任意功能 503 且 `error.code = GW_DISABLED` | `tests/test_ac3_kill_switch.py`：`test_ac3_kill_switch_true_blocks_every_feature`（逐端点参数化） |
 | 4 | 测试运行日志搜不到测试凭证（测试断言） | `tests/test_ac4_logs_have_no_credentials.py`：进程内 handler 断言 + 落盘 `run.log` 扫描 + 外部脚本 `audit/check_log_clean.py` 三路 |
 
-覆盖 AC 之外的行为：判定顺序短路、豁免路径、重复头、摘要重放、失败关闭、
+覆盖 AC 之外的行为：判定顺序短路、豁免路径、重复鉴权头按缺失处理（失败关闭）、
+头名大小写不敏感（绕过 HTTP 客户端直接喂原始 ASGI scope 的大小写混排头）、
+摘要重放、失败关闭、
 配置缓存随轮换失效、轮换过渡窗口（`tests/test_credential_rotation.py`）、
-常量时间比较行为验证（`tests/test_middleware_ordering.py`）。
+常量时间比较行为验证（`tests/test_middleware_ordering.py`）、
+签名与 openssl 的批量差分交叉校验（`tests/test_ac2_user_signature.py`）。
 
 ### 测试有效性反向验证（mutcheck）
 
-`python audit/mutcheck.py` 把实现故意改坏 10 种典型缺陷，逐个确认测试**必须变红**：
+`python audit/mutcheck.py` 把实现故意改坏 12 种典型缺陷，逐个确认测试**必须变红**：
 
 ```
 M1  凭证比较改回 ==                 CAUGHT
@@ -216,11 +219,17 @@ M7  摘要算法换成 md5                CAUGHT
 M8  签名原文多拼字段                CAUGHT
 M9  接受摘要本身当凭证              CAUGHT
 M10 轮换窗口只认第一条摘要          CAUGHT
-10/10 mutations caught
+M11 头名不做小写归一                CAUGHT
+M12 重复鉴权头改成取末值宽容处理    CAUGHT
+12/12 mutations caught
 ```
 
 > M3 是实测中真实抓到的覆盖洞：最初的 AC4 用例用随意字符串去打 401，
 > 把凭证打进日志也不会报警。已改为每条拒绝路径都用禁止清单里的凭证串。
+>
+> M11 同样抓到一个真洞：第一版大小写用例通过 TestClient 传大写头名，
+> 但 httpx 在传输层就把头名转成小写，等于没测——删掉 `.lower()` 测试仍绿。
+> 已改为绕过 HTTP 客户端、直接向 ASGI 应用喂原始 scope 的大小写混排头。
 
 ### 独立校验（期望值不由实现自证）
 

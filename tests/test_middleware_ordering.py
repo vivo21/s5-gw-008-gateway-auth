@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import hmac
 
-import pytest
 from fastapi.testclient import TestClient
 
 from helpers import auth_headers
@@ -117,6 +116,68 @@ def test_duplicate_auth_headers_are_rejected():
     with _client(TEST_ENV) as c:
         resp = c.post(ENDPOINT, headers=transport_headers)
     assert resp.status_code == 401, resp.text
+
+
+def test_duplicate_user_signature_headers_are_rejected():
+    """重复 X-User-Sig（两份都是合法签名）也按 401 处理.
+
+    重复签名头是请求走私的常见形态；取末值会放行，本单一律拒绝。
+    """
+    transport_headers = [
+        (b"authorization", f"Bearer {TEST_CRM_TOKEN}".encode()),
+        (b"x-user-id", USER_ID.encode()),
+        (b"x-user-sig", USER_SIG.encode()),
+        (b"x-user-sig", USER_SIG.encode()),
+    ]
+    with _client(TEST_ENV) as c:
+        resp = c.post(ENDPOINT, headers=transport_headers)
+    assert resp.status_code == 401, resp.text
+
+
+def test_header_names_are_case_insensitive():
+    """中间件不依赖 ASGI 服务器先把头名转小写：原始 scope 里的大小写混排也必须鉴权通过.
+
+    TestClient/httpx 会在传输层把头名统一转小写，真实服务器（h11 等）通常也转，
+    所以这里绕过 HTTP 客户端、直接以原始 ASGI scope 喂**大写头名**——
+    否则 `_header_map` 的小写归一删掉也测不出来（mutcheck M11 依赖这条）。
+    """
+    import asyncio
+
+    app = create_app(GatewaySettingsProvider(dict(TEST_ENV)))
+    messages: list[dict] = []
+
+    async def receive() -> dict:
+        return {"type": "http.disconnect"}
+
+    async def send(message: dict) -> None:
+        messages.append(message)
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": "2.3"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": ENDPOINT,
+        "raw_path": ENDPOINT.encode(),
+        "query_string": b"",
+        "root_path": "",
+        "client": ("127.0.0.1", 45678),
+        "server": ("testserver", 80),
+        "headers": [
+            (b"AUTHORIZATION", f"Bearer {TEST_CRM_TOKEN}".encode()),
+            (b"X-USER-ID", USER_ID.encode()),
+            (b"X-User-Sig", USER_SIG.encode()),
+        ],
+    }
+    asyncio.run(app(scope, receive, send))
+
+    start = next(m for m in messages if m["type"] == "http.response.start")
+    body = b"".join(
+        m.get("body", b"") for m in messages if m["type"] == "http.response.body"
+    )
+    assert start["status"] == 200, body.decode()
+    assert b"crm-service" in body
 
 
 def test_credentials_are_not_required_to_be_unique_across_services_in_request():

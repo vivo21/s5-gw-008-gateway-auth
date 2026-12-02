@@ -120,3 +120,35 @@ def test_signature_matches_openssl_vector():
     assert sign_user_id("gwtest-sig-secret-Mz3qLp", USER_ID_2) == USER_SIG_2
     # 非 ASCII 用户 id：签名按 UTF-8 字节
     assert sign_user_id("gwtest-sig-secret-Mz3qLp", USER_ID_UNICODE) == USER_SIG_UNICODE
+
+
+def test_signature_agrees_with_openssl_for_many_random_ids():
+    """差分交叉校验：对一批随机虚构 user_id，实现的签名必须等于 openssl 的签名.
+
+    固定向量只能覆盖写死的几个输入；这条把「签名原文规则」与独立实现逐字节对齐，
+    若有人改动签名原文（mutcheck M8 那种），这里会成批失败。
+    openssl 不可用时跳过（不影响其余断言）。
+    """
+    import shutil
+    import subprocess
+
+    if shutil.which("openssl") is None:  # pragma: no cover
+        pytest.skip("openssl not available")
+
+    ids = [
+        "u-0001",
+        "u-7f3e91c2-4a5b-4c6d-8e9f-0a1b2c3d4e5f",
+        "member-企业-0042",  # 含非 ASCII
+        "u" * 200,           # 超长
+        "",                  # 空 id（网关不会接受，但签名函数本身要一致）
+    ]
+    secret = "gwtest-sig-secret-Mz3qLp"
+    for user in ids:
+        proc = subprocess.run(
+            ["openssl", "dgst", "-sha256", "-hmac", secret, "-hex"],
+            input=user.encode("utf-8"),
+            capture_output=True,
+        )
+        assert proc.returncode == 0, proc.stderr.decode()
+        external = proc.stdout.decode().split("=")[-1].strip()
+        assert sign_user_id(secret, user) == external, user
