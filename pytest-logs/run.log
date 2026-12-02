@@ -1,0 +1,145 @@
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:gw_auth:gateway rejected: missing bearer token path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 401 Unauthorized"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:gw_auth:gateway rejected: missing bearer token path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 401 Unauthorized"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:gw_auth:gateway rejected: missing bearer token path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 401 Unauthorized"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:gw_auth:gateway rejected: missing bearer token path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 401 Unauthorized"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:gw_auth:gateway rejected: missing bearer token path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 401 Unauthorized"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:gw_auth:gateway rejected: missing bearer token path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 401 Unauthorized"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:gw_auth:gateway rejected: missing bearer token path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 401 Unauthorized"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:gw_auth:gateway rejected: missing bearer token path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 401 Unauthorized"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:gw_auth:gateway rejected: unknown service token path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 401 Unauthorized"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:gw_auth:gateway rejected: unknown service token path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 401 Unauthorized"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 200 OK"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:gw_auth:feature denied caller=mini-program-service feature=ai.quota.read user=u-2f7c9a
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.quota.read "HTTP/1.1 403 Forbidden"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:gw_auth:feature denied caller=mini-program-service feature=ai.quota.read user=u-2f7c9a
+INFO:httpx2:HTTP Request: GET http://testserver/api/v1/quota/me "HTTP/1.1 403 Forbidden"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:gw_auth:feature denied caller=audit-service feature=ai.summary.generate user=u-2f7c9a
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 403 Forbidden"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:gw_auth:feature denied caller=crm-service feature=ai.does.not.exist user=u-2f7c9a
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.does.not.exist "HTTP/1.1 403 Forbidden"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:gw_auth:gateway rejected: unknown service token path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 401 Unauthorized"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:gw_auth:gateway rejected: bad user signature caller=crm-service path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 401 Unauthorized"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:gw_auth:gateway rejected: bad user signature caller=crm-service path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 401 Unauthorized"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:gw_auth:gateway rejected: bad user signature caller=crm-service path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 401 Unauthorized"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:gw_auth:gateway rejected: bad user signature caller=crm-service path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 401 Unauthorized"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:gw_auth:gateway rejected: bad user signature caller=crm-service path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 401 Unauthorized"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:gw_auth:gateway rejected: bad user signature caller=crm-service path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 401 Unauthorized"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:gw_auth:gateway rejected: bad user signature caller=crm-service path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 401 Unauthorized"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:gw_auth:gateway rejected: bad user signature caller=crm-service path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 401 Unauthorized"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:gw_auth:gateway rejected: bad user signature caller=crm-service path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 401 Unauthorized"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:gw_auth:gateway rejected: bad user signature caller=crm-service path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 401 Unauthorized"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:gw_auth:gateway rejected: bad user signature caller=crm-service path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 401 Unauthorized"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:gw_auth:gateway rejected: bad user signature caller=crm-service path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 401 Unauthorized"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 200 OK"
+DEBUG:asyncio:Using proactor: IocpProactor
+WARNING:gw_auth:gateway kill switch engaged, rejecting call path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 503 Service Unavailable"
+DEBUG:asyncio:Using proactor: IocpProactor
+WARNING:gw_auth:gateway kill switch engaged, rejecting call path=/api/v1/ai/ai.quota.read
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.quota.read "HTTP/1.1 503 Service Unavailable"
+DEBUG:asyncio:Using proactor: IocpProactor
+WARNING:gw_auth:gateway kill switch engaged, rejecting call path=/api/v1/ai/ai.anything.else
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.anything.else "HTTP/1.1 503 Service Unavailable"
+DEBUG:asyncio:Using proactor: IocpProactor
+WARNING:gw_auth:gateway kill switch engaged, rejecting call path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 503 Service Unavailable"
+DEBUG:asyncio:Using proactor: IocpProactor
+WARNING:gw_auth:gateway kill switch engaged, rejecting call path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 503 Service Unavailable"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 200 OK"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 200 OK"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:gw_auth:gateway rejected: missing bearer token path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 401 Unauthorized"
+INFO:gw_auth:gateway rejected: unknown service token path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 401 Unauthorized"
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 200 OK"
+INFO:gw_auth:gateway rejected: bad user signature caller=crm-service path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 401 Unauthorized"
+INFO:httpx2:HTTP Request: GET http://testserver/api/v1/quota/me "HTTP/1.1 200 OK"
+DEBUG:asyncio:Using proactor: IocpProactor
+WARNING:gw_auth:gateway kill switch engaged, rejecting call path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 503 Service Unavailable"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:httpx2:HTTP Request: GET http://testserver/healthz "HTTP/1.1 200 OK"
+DEBUG:asyncio:Using proactor: IocpProactor
+WARNING:gw_auth:gateway kill switch engaged, rejecting call path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 503 Service Unavailable"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:gw_auth:gateway rejected: unknown service token path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 401 Unauthorized"
+DEBUG:asyncio:Using proactor: IocpProactor
+ERROR:gw_auth:gateway config invalid: GW_SERVICE_TOKENS is not set
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 503 Service Unavailable"
+DEBUG:asyncio:Using proactor: IocpProactor
+ERROR:gw_auth:gateway config invalid: GW_SERVICE_TOKENS entry 1: credential hash must be 64 hex chars
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 503 Service Unavailable"
+DEBUG:asyncio:Using proactor: IocpProactor
+ERROR:gw_auth:gateway authorization without authenticated context path=/no-middleware
+INFO:httpx2:HTTP Request: POST http://testserver/no-middleware "HTTP/1.1 401 Unauthorized"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:gw_auth:gateway rejected: missing bearer token path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 401 Unauthorized"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:httpx2:HTTP Request: GET http://testserver/api/v1/quota/me "HTTP/1.1 200 OK"
+DEBUG:asyncio:Using proactor: IocpProactor
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 200 OK"
+INFO:gw_auth:gateway rejected: bad user signature caller=crm-service path=/api/v1/ai/ai.summary.generate
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 401 Unauthorized"
+DEBUG:asyncio:Using proactor: IocpProactor
+ERROR:gw_auth:gateway config invalid: GW_SERVICE_FEATURES references unknown caller_service: ghost-service
+INFO:httpx2:HTTP Request: POST http://testserver/api/v1/ai/ai.summary.generate "HTTP/1.1 503 Service Unavailable"
