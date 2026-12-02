@@ -26,11 +26,11 @@ python -m pytest -v               # 看每条用例名
 用于验收标准 4 的日志脱敏检查。
 
 ```
-97 passed in 0.91s
+100 passed in 1.28s
 ```
 
 （2026-12-02 本机实跑，Python 3.13.14，`python -m pytest` 输出的汇总行；
-耗时随机器负载在约 0.85–1.10s 间抖动，用例数 97 恒定。
+耗时随机器负载在约 1.25–1.35s 间抖动，用例数 100 恒定。
 用例与验收标准的对应关系见 §6 映射表。）
 
 两条独立审计脚本（不属于测试，供复核方直接复现）：
@@ -57,6 +57,7 @@ uvicorn stub_app:app --port 8000   # 需先 export 下面四个环境变量
 | `GW_SERVICE_FEATURES` | 是 | `caller_service:feat_a\|feat_b`，逗号分隔 | 每个调用方允许的功能码列表。**空列表合法**（该服务存在但零授权，任何功能都 403）。功能码用小写点分，如 `ai.summary.generate`。 |
 | `GW_USER_SIG_SECRET` | 是 | 密钥字符串；逗号分隔可写多个 | `X-User-Sig` 的 HMAC-SHA256 密钥。多个 = 轮换过渡窗口内并存（§4）。 |
 | `GW_KILL_SWITCH` | 否 | `true` / `1`（大小写不敏感） | 熔断开关。为真时**所有**功能调用返回 `503 GW_DISABLED`。 |
+| `GW_KILL_SWITCH_FILE` | 否 | 文件路径 | 熔断哨兵。该文件**存在**即熔断（`503 GW_DISABLED`），每请求现查，`touch` 秒级生效、`rm` 立即恢复，**不需要重启进程**。与上一项是"或"关系。 |
 
 生成摘要（部署前用，明文凭证只出现在服务方自己的环境变量里）：
 
@@ -84,7 +85,7 @@ export GW_KILL_SWITCH=false
 
 ```
 请求 → 是否豁免路径(/healthz /readyz /metrics)？是 → 直接放行
-     ① GW_KILL_SWITCH 为真          → 503 GW_DISABLED
+     ① GW_KILL_SWITCH 为真 或 哨兵文件存在 → 503 GW_DISABLED
      ② 配置缺失/非法                → 503 GW_CONFIG_INVALID
      ③ Authorization 凭证不通过      → 401 GW_INVALID_CREDENTIAL
      ④ X-User-Id / X-User-Sig 不通过 → 401 GW_INVALID_USER_SIG
@@ -93,6 +94,22 @@ export GW_KILL_SWITCH=false
 ```
 
 熔断排在配置校验**之前**：配置本身写坏时，止血开关仍必须能停用 AI。
+
+第 ③ 步先于第 ⑤ 步是刻意的，符合 RFC 7235 的 401/403 语义：**先确认"你是谁"，
+再判断"你能不能做这件事"**。因此「凭证或签名不合法 + 调用了未授权功能」时返回
+的是 401 而不是 403——身份都未确立，谈授权没有意义。验收标准 1 第 3 条描述的
+越权场景（合法凭证、合法签名、功能未授权）走的正是第 ⑤ 步，返回 403。
+
+### 一键止血（事故时怎么做）
+
+```bash
+touch /run/gw/kill        # 立即生效：所有功能调用返回 503 GW_DISABLED
+rm /run/gw/kill           # 立即恢复：下一个请求即正常鉴权
+```
+
+这条通路不依赖进程重启，也不需要改动其余配置（配置写坏时仍然生效）。
+若部署环境无法写入共享路径，可退回环境变量 `GW_KILL_SWITCH`，代价是需要
+重建进程/Pod 才能读到新值。
 
 错误体统一为：
 
@@ -196,7 +213,7 @@ def quota(ctx=Depends(require_feature("ai.quota.read", provider))): ...
 |---|---|---|
 | 1 | 无凭证 401 / 凭证错误 401 / 越权 403 | `tests/test_ac1_service_credentials_and_feature_authz.py`：`test_ac1_no_authorization_header_returns_401`、`test_ac1_wrong_token_returns_401`、`test_ac1_unauthorized_feature_returns_403` |
 | 2 | `X-User-Sig` 被篡改返回 401 | `tests/test_ac2_user_signature.py`：`test_ac2_tampered_signature_returns_401`（另覆盖换 user_id、换密钥、删头、畸形 hex、**非 ASCII 字节**——`test_ac2_non_ascii_signature_returns_401_not_500`） |
-| 3 | `GW_KILL_SWITCH=true` 后任意功能 503 且 `error.code = GW_DISABLED` | `tests/test_ac3_kill_switch.py`：`test_ac3_kill_switch_true_blocks_every_feature`（逐端点参数化） |
+| 3 | `GW_KILL_SWITCH=true` 后任意功能 503 且 `error.code = GW_DISABLED` | `tests/test_ac3_kill_switch.py`：`test_ac3_kill_switch_true_blocks_every_feature`（逐端点参数化）+ `test_ac3_sentinel_file_blocks_calls_without_restart`（哨兵文件，同名进程内 touch 即生效） |
 | 4 | 测试运行日志搜不到测试凭证（测试断言） | `tests/test_ac4_logs_have_no_credentials.py`：进程内 handler 断言 + 落盘 `run.log` 扫描 + 外部脚本 `audit/check_log_clean.py` 三路 |
 
 覆盖 AC 之外的行为：判定顺序短路、豁免路径、重复鉴权头按缺失处理（失败关闭）、
@@ -208,7 +225,7 @@ def quota(ctx=Depends(require_feature("ai.quota.read", provider))): ...
 
 ### 测试有效性反向验证（mutcheck）
 
-`python audit/mutcheck.py` 把实现故意改坏 13 种典型缺陷，逐个确认测试**必须变红**：
+`python audit/mutcheck.py` 把实现故意改坏 14 种典型缺陷，逐个确认测试**必须变红**：
 
 ```
 M1  凭证比较改回 ==                 CAUGHT
@@ -224,7 +241,8 @@ M10 轮换窗口只认第一条摘要          CAUGHT
 M11 头名不做小写归一                CAUGHT
 M12 重复鉴权头改成取末值宽容处理    CAUGHT
 M13 签名校验退回 str 版无格式门     CAUGHT
-13/13 mutations caught
+M14 哨兵文件熔断失效               CAUGHT
+14/14 mutations caught
 ```
 
 > M3 是实测中真实抓到的覆盖洞：最初的 AC4 用例用随意字符串去打 401，
@@ -264,9 +282,12 @@ printf '%s' 'u-2f7c9a' | openssl dgst -sha256 -hmac 'gwtest-sig-secret-Mz3qLp' -
   规格未要求防重放；如需，改 `sign_user_id()` 纳入时间戳并由上游同步，本单留了单点接口。
 - 豁免路径默认 `/healthz`、`/readyz`、`/metrics`，写死为可配置参数，
   未做前缀通配（避免有人误配 `/api` 把整片网关开洞）。
-- 熔断开关每请求现读环境变量，因此改 `GW_KILL_SWITCH` 需要进程能读到新值
-  （重启或注入）；`GW_KILL_SWITCH` 不参与配置解析缓存判定，
-  所以其余配置写坏时熔断仍然生效。
+- 熔断有两条通路：`GW_KILL_SWITCH`（环境变量，需进程读到新值，即重启或注入）
+  与 `GW_KILL_SWITCH_FILE`（哨兵文件，每请求现查，`touch` 即生效）。
+  后者是"一键止血"的主通路；前者保留兼容，也用于无法写共享路径的部署。
+  两者都不参与配置解析缓存判定，所以其余配置写坏时熔断仍然生效。
+  哨兵路径探测失败（路径非法等极端情况）按**未熔断**处理——这个开关只在
+  明确命中时才关停，避免因探测异常把网关整体打死。
 - **`X-User-Id` 必须是 ASCII**。HTTP 头按 RFC 7230 是字节串，ASGI 层以
   latin-1 映射为字符串，UTF-8 中文 id 到这里会变成另一串字符、签名必然对不上
   （返回 401，不会误放行）。上游若用非 ASCII 身份，请改用 ASCII 标识

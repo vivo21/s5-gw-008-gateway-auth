@@ -109,6 +109,13 @@ MUTATIONS: list[tuple[str, str, str, str, str]] = [
         "    if not _HEX64.match(normalized):\n        return False\n    found = False\n    for secret in secrets:\n        # 不提前 break：命中后仍走完剩余密钥，避免\"第几个密钥命中\"的时序差\n        if _compare_hex(sign_user_id(secret, user_id), normalized):\n            found = True\n    return found",
         "    found = False\n    for secret in secrets:\n        if hmac.compare_digest(sign_user_id(secret, user_id), normalized):\n            found = True\n    return found",
     ),
+    (
+        "M14",
+        "哨兵文件熔断失效（一键止血只剩需重启的环境变量通路）",
+        "gw_auth/config.py",
+        "    try:\n        return os.path.exists(sentinel)",
+        "    try:\n        return False",
+    ),
 ]
 
 TARGET_TESTS = {
@@ -125,6 +132,7 @@ TARGET_TESTS = {
     "M11": "tests/test_middleware_ordering.py::test_header_names_are_case_insensitive",
     "M12": "tests/test_middleware_ordering.py::test_duplicate_auth_headers_are_rejected",
     "M13": "tests/test_ac2_user_signature.py::test_ac2_non_ascii_signature_returns_401_not_500",
+    "M14": "tests/test_ac3_kill_switch.py::test_ac3_sentinel_file_blocks_calls_without_restart",
 }
 
 

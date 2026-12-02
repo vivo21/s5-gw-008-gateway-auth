@@ -31,6 +31,7 @@ ENV_SERVICE_TOKENS = "GW_SERVICE_TOKENS"
 ENV_SERVICE_FEATURES = "GW_SERVICE_FEATURES"
 ENV_USER_SIG_SECRET = "GW_USER_SIG_SECRET"
 ENV_KILL_SWITCH = "GW_KILL_SWITCH"
+ENV_KILL_SWITCH_FILE = "GW_KILL_SWITCH_FILE"
 
 # 熔断开关视为"真"的取值集合（大小写不敏感）；其余任何取值一律视为关闭
 _KILL_ON = {"true", "1"}
@@ -55,12 +56,32 @@ class GatewaySettings:
 
 
 def kill_switch_enabled(environ: Mapping[str, str]) -> bool:
-    """单独读取熔断开关，不依赖其余配置的合法性.
+    """读取熔断开关，不依赖其余配置的合法性.
 
     熔断是事故时的一键止血，配置本身损坏时开关也必须生效，
     所以中间件先查这里，再做完整配置解析。
+
+    两条通路，任一命中即熔断：
+    1. GW_KILL_SWITCH 取值为 true/1；
+    2. GW_KILL_SWITCH_FILE 指向的哨兵文件存在。
+
+    为什么需要第 2 条：环境变量在进程启动时就被固定，改它必须重启进程
+    （容器里就是重建 Pod），事故止血会被拖成「改配置 + 等滚动发布」。
+    哨兵文件则是每请求现查，运维 `touch /run/gw/kill` 即秒级停用 AI，
+    `rm` 即恢复，满足规格里「one-click shutdown」的语义。
+    文件不存在、路径为空或不可访问一律视为未熔断——这里只允许「关」的
+    判定出错时偏向可用性；真正需要偏保守的是鉴权与授权，不是这个开关。
     """
-    return environ.get(ENV_KILL_SWITCH, "").strip().lower() in _KILL_ON
+    if environ.get(ENV_KILL_SWITCH, "").strip().lower() in _KILL_ON:
+        return True
+    sentinel = environ.get(ENV_KILL_SWITCH_FILE, "").strip()
+    if not sentinel:
+        return False
+    try:
+        return os.path.exists(sentinel)
+    except OSError:
+        # 路径含非法字符等极端情况：当作未熔断，绝不因探测失败把网关打死
+        return False
 
 
 def _entries(raw: str) -> list[str]:
