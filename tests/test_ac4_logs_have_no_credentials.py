@@ -24,9 +24,12 @@ from oracle_vectors import (
     FORBIDDEN_IN_LOGS,
     CRM_TOKEN_HASH,
     MINI_TOKEN_HASH,
+    TEST_AUDIT_TOKEN,
     TEST_CRM_TOKEN,
     TEST_ENV,
+    TEST_MINI_TOKEN,
     TEST_SIG_SECRET,
+    TEST_WRONG_TOKEN,
     USER_ID,
     USER_SIG,
 )
@@ -44,20 +47,30 @@ def _assert_clean(lines: list[str]) -> None:
 
 
 def test_ac4_no_credentials_in_captured_logs(client, log_lines):
-    """AC4：跑一轮完整鉴权矩阵，日志里搜不到任何测试凭证串."""
+    """AC4：跑一轮完整鉴权矩阵，日志里搜不到任何测试凭证串.
+
+    每条拒绝路径都必须用**禁止清单里的**凭证串去打（mutcheck M3 抓到过：
+    如果坏 token 用随意字符串，日志泄露检测会假绿）。
+    """
     good = auth_headers(TEST_CRM_TOKEN, USER_ID, USER_SIG)
-    client.post("/api/v1/ai/ai.summary.generate")                                # 401
+    client.post("/api/v1/ai/ai.summary.generate")                                       # 401 缺凭证
     client.post("/api/v1/ai/ai.summary.generate",
-                headers=auth_headers("wrong-token", USER_ID, USER_SIG))         # 401
-    client.post("/api/v1/ai/ai.summary.generate", headers=good)                 # 200
+                headers=auth_headers(TEST_WRONG_TOKEN, USER_ID, USER_SIG))              # 401 凭证错
     client.post("/api/v1/ai/ai.summary.generate",
-                headers=auth_headers(TEST_CRM_TOKEN, USER_ID, USER_SIG[:-1] + "f"))  # 401
-    client.get("/api/v1/quota/me", headers=good)                                # 200
+                headers=auth_headers(TEST_MINI_TOKEN, USER_ID, USER_SIG))               # 403 越权（合法凭证进内部）
+    client.post("/api/v1/ai/ai.summary.generate", headers=good)                         # 200
+    client.post("/api/v1/ai/ai.summary.generate",
+                headers=auth_headers(TEST_CRM_TOKEN, USER_ID, USER_SIG[:-1] + "f"))     # 401 签名篡改
+    client.post("/api/v1/ai/ai.summary.generate",
+                headers=auth_headers(TEST_AUDIT_TOKEN, USER_ID, USER_SIG))              # 403 零授权
+    client.get("/api/v1/quota/me", headers=good)                                        # 200
     # 熔断分支也会写日志
     with _kill_client() as kill_client:
-        kill_client.post("/api/v1/ai/ai.summary.generate", headers=good)        # 503
+        kill_client.post("/api/v1/ai/ai.summary.generate", headers=good)                # 503
 
     _assert_clean(log_lines)
+    # 断言不是空跑：这一轮至少产生过日志（否则 _assert_clean 的 lines 非空检查会漏掉）
+    assert any("gateway" in line for line in log_lines), "鉴权路径没产生日志，断言无意义"
 
 
 def _kill_client():

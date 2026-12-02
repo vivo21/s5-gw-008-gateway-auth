@@ -44,11 +44,13 @@ class GatewayConfigError(ValueError):
 class GatewaySettings:
     """一次解析得到的不可变配置快照."""
 
-    # caller_service -> 凭证 sha256（小写 hex）
-    service_token_hashes: Mapping[str, str]
+    # caller_service -> 允许的服务凭证 sha256 集合（小写 hex）
+    # 同一服务允许多条摘要并存：凭证轮换的过渡窗口内新旧凭证同时有效
+    service_token_hashes: Mapping[str, frozenset[str]]
     # caller_service -> 允许的 feature_code 集合
     service_features: Mapping[str, frozenset[str]]
-    user_sig_secret: str
+    # 验签密钥列表：GW_USER_SIG_SECRET 支持逗号分隔多密钥，轮换窗口内并存
+    user_sig_secrets: tuple[str, ...]
     kill_switch: bool
 
 
@@ -65,10 +67,14 @@ def _entries(raw: str) -> list[str]:
     return [item.strip() for item in raw.split(",") if item.strip()]
 
 
-def parse_service_tokens(raw: str) -> dict[str, str]:
-    """解析 GW_SERVICE_TOKENS → {service: sha256hex}."""
-    out: dict[str, str] = {}
-    used_hashes: dict[str, int] = {}
+def parse_service_tokens(raw: str) -> dict[str, frozenset[str]]:
+    """解析 GW_SERVICE_TOKENS → {service: frozenset(sha256hex)}.
+
+    同一 caller_service 可以出现多条摘要（凭证轮换的过渡窗口内新旧并存）；
+    不同服务之间摘要必须唯一，否则两个服务共享凭证，配置错误直接拒绝。
+    """
+    out: dict[str, set[str]] = {}
+    used_hashes: dict[str, str] = {}
     for idx, entry in enumerate(_entries(raw), start=1):
         if ":" not in entry:
             raise GatewayConfigError(
@@ -85,17 +91,14 @@ def parse_service_tokens(raw: str) -> dict[str, str]:
             raise GatewayConfigError(
                 f"{ENV_SERVICE_TOKENS} entry {idx}: credential hash must be 64 hex chars"
             )
-        if service in out:
+        owner = used_hashes.get(digest)
+        if owner is not None and owner != service:
             raise GatewayConfigError(
-                f"{ENV_SERVICE_TOKENS} entry {idx}: duplicate caller_service"
+                f"{ENV_SERVICE_TOKENS} entry {idx}: credential hash already used by another caller_service"
             )
-        if digest in used_hashes:
-            raise GatewayConfigError(
-                f"{ENV_SERVICE_TOKENS} entry {idx}: two caller_service share one credential hash"
-            )
-        out[service] = digest
-        used_hashes[digest] = idx
-    return out
+        used_hashes[digest] = service
+        out.setdefault(service, set()).add(digest)
+    return {service: frozenset(digests) for service, digests in out.items()}
 
 
 def parse_service_features(raw: str) -> dict[str, frozenset[str]]:
@@ -134,8 +137,8 @@ def load_settings(environ: Mapping[str, str]) -> GatewaySettings:
         raise GatewayConfigError(f"{ENV_SERVICE_TOKENS} is not set")
 
     features_raw = environ.get(ENV_SERVICE_FEATURES, "").strip()
-    secret = environ.get(ENV_USER_SIG_SECRET, "")
-    if not secret:
+    secrets = [s for s in environ.get(ENV_USER_SIG_SECRET, "").split(",") if s.strip()]
+    if not secrets:
         raise GatewayConfigError(f"{ENV_USER_SIG_SECRET} is not set")
 
     tokens = parse_service_tokens(tokens_raw)
@@ -152,7 +155,7 @@ def load_settings(environ: Mapping[str, str]) -> GatewaySettings:
     return GatewaySettings(
         service_token_hashes=tokens,
         service_features=features,
-        user_sig_secret=secret,
+        user_sig_secrets=tuple(s.strip() for s in secrets),
         kill_switch=kill_switch_enabled(environ),
     )
 

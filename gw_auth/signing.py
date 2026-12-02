@@ -37,12 +37,20 @@ def sign_user_id(secret: str, user_id: str) -> str:
     ).hexdigest()
 
 
-def verify_user_sig(secret: str, user_id: str, sig: str) -> bool:
-    """常量时间校验 X-User-Sig；sig 非法（非 hex/长度不符）一律 False."""
+def verify_user_sig_any(secrets, user_id: str, sig: str) -> bool:
+    """轮换窗口内任一密钥签出的签名都有效（逐个常量时间比较，不短路泄露）.
+
+    注意：secrets 由 GW_USER_SIG_SECRET 逗号分隔而来，密钥本身不得含逗号。
+    """
     if not sig:
         return False
-    expected = sign_user_id(secret, user_id)
-    return hmac.compare_digest(expected, sig.strip().lower())
+    normalized = sig.strip().lower()
+    found = False
+    for secret in secrets:
+        # 不提前 break：命中后仍走完剩余密钥，避免"第几个密钥命中"的时序差
+        if hmac.compare_digest(sign_user_id(secret, user_id), normalized):
+            found = True
+    return found
 
 
 def extract_bearer(header_value: str | None) -> str | None:
@@ -57,15 +65,17 @@ def extract_bearer(header_value: str | None) -> str | None:
 
 
 def lookup_service_by_token(
-    token: str, token_hashes: Mapping[str, str]
+    token: str, token_hashes: Mapping[str, frozenset[str]]
 ) -> str | None:
     """在凭证表里定位 caller_service.
 
-    对表内每个服务都做 compare_digest，不因命中而提前 break——
-    返回值只给内部用，对外错误统一 401，不泄露"凭证对但服务名错"这类信息。
+    对表内**每个服务、每条摘要**都做 compare_digest，不因命中而提前 break——
+    返回值只给内部用，对外错误统一 401，不泄露"凭证对但服务名错"这类信息，
+    也消除"第几个条目命中"的时序差。
     """
     found: str | None = None
-    for service, expected in token_hashes.items():
-        if verify_service_token(token, expected):
-            found = service
+    for service, digests in token_hashes.items():
+        for expected in digests:
+            if verify_service_token(token, expected):
+                found = service
     return found

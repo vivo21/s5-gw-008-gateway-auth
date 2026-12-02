@@ -15,17 +15,23 @@ from gw_auth.config import (
     parse_service_features,
     parse_service_tokens,
 )
-from gw_auth.signing import verify_service_token
+from gw_auth.signing import lookup_service_by_token, verify_service_token, verify_user_sig_any
 from oracle_vectors import (
     ABC_SHA256,
     AUDIT_TOKEN_HASH,
+    CRM_ROTATED_TOKEN_HASH,
     CRM_TOKEN_HASH,
     MINI_TOKEN_HASH,
+    TEST_CRM_ROTATED_TOKEN,
     TEST_CRM_TOKEN,
     TEST_ENV,
     TEST_MINI_TOKEN,
     TEST_SIG_SECRET,
+    TEST_SIG_SECRET_ROTATED,
     TEST_WRONG_TOKEN,
+    USER_ID,
+    USER_SIG,
+    USER_SIG_ROTATED,
 )
 
 
@@ -48,12 +54,29 @@ def test_service_token_verification_against_openssl_vector():
 
 def test_parse_service_tokens_ok():
     parsed = parse_service_tokens(f"crm-service:{CRM_TOKEN_HASH},mini-program-service:{MINI_TOKEN_HASH}")
-    assert parsed == {"crm-service": CRM_TOKEN_HASH, "mini-program-service": MINI_TOKEN_HASH}
+    assert parsed == {
+        "crm-service": frozenset({CRM_TOKEN_HASH}),
+        "mini-program-service": frozenset({MINI_TOKEN_HASH}),
+    }
 
 
 def test_parse_service_tokens_accepts_uppercase_hex_and_spaces():
     parsed = parse_service_tokens(f" crm-service : {CRM_TOKEN_HASH.upper()} ")
-    assert parsed["crm-service"] == CRM_TOKEN_HASH  # 归一化成小写
+    assert parsed == {"crm-service": frozenset({CRM_TOKEN_HASH})}  # 归一化成小写
+
+
+def test_parse_service_tokens_allows_two_hashes_for_same_service():
+    """凭证轮换过渡窗口：同一服务新旧两条摘要并存（README 轮换步骤依赖它）."""
+    parsed = parse_service_tokens(f"crm-service:{CRM_TOKEN_HASH},crm-service:{MINI_TOKEN_HASH}")
+    assert parsed == {"crm-service": frozenset({CRM_TOKEN_HASH, MINI_TOKEN_HASH})}
+    # 过渡期内新旧 token 都能定位到该服务
+    assert verify_service_token(TEST_CRM_TOKEN, CRM_TOKEN_HASH)
+    assert verify_service_token(TEST_MINI_TOKEN, MINI_TOKEN_HASH)
+
+
+def test_parse_service_tokens_dedupes_repeated_identical_entry():
+    parsed = parse_service_tokens(f"crm-service:{CRM_TOKEN_HASH},crm-service:{CRM_TOKEN_HASH}")
+    assert parsed == {"crm-service": frozenset({CRM_TOKEN_HASH})}
 
 
 @pytest.mark.parametrize(
@@ -74,13 +97,8 @@ def test_parse_service_tokens_rejects(raw):
         parse_service_tokens(raw)
 
 
-def test_parse_service_tokens_rejects_duplicate_service():
-    with pytest.raises(GatewayConfigError):
-        parse_service_tokens(f"crm-service:{CRM_TOKEN_HASH},crm-service:{MINI_TOKEN_HASH}")
-
-
 def test_parse_service_tokens_rejects_shared_hash():
-    """两个服务共用同一摘要：说明凭证没做隔离，配置错误，直接拒绝."""
+    """两个**不同**服务共用同一摘要：说明凭证没做隔离，配置错误，直接拒绝."""
     with pytest.raises(GatewayConfigError):
         parse_service_tokens(f"a-service:{CRM_TOKEN_HASH},b-service:{CRM_TOKEN_HASH}")
 
@@ -129,10 +147,27 @@ def test_load_settings_full_snapshot():
         "mini-program-service",
         "audit-service",
     }
+    assert settings.service_token_hashes["crm-service"] == frozenset({CRM_TOKEN_HASH})
     assert "ai.quota.read" in settings.service_features["crm-service"]
     assert settings.service_features["audit-service"] == frozenset()
-    assert settings.user_sig_secret == TEST_SIG_SECRET
+    assert settings.user_sig_secrets == (TEST_SIG_SECRET,)
     assert settings.kill_switch is False
+
+
+def test_load_settings_supports_multiple_sig_secrets():
+    """GW_USER_SIG_SECRET 逗号分隔 = 轮换窗口内多密钥并存."""
+    env = {
+        ENV_SERVICE_TOKENS: f"crm-service:{CRM_TOKEN_HASH}",
+        ENV_SERVICE_FEATURES: "crm-service:ai.summary.generate",
+        ENV_USER_SIG_SECRET: f"{TEST_SIG_SECRET},{TEST_SIG_SECRET_ROTATED}",
+    }
+    settings = load_settings(env)
+    assert settings.user_sig_secrets == (TEST_SIG_SECRET, TEST_SIG_SECRET_ROTATED)
+    # 旧密钥签名与新密钥签名在过渡窗口内都验得过
+    assert verify_user_sig_any(settings.user_sig_secrets, USER_ID, USER_SIG) is True
+    assert verify_user_sig_any(settings.user_sig_secrets, USER_ID, USER_SIG_ROTATED) is True
+    # 与两个密钥都无关的签名仍然失败
+    assert verify_user_sig_any(settings.user_sig_secrets, USER_ID, "0" * 64) is False
 
 
 def test_provider_reloads_when_env_changes():
@@ -150,10 +185,38 @@ def test_provider_reloads_when_env_changes():
     )
     second = provider.get()
     assert second is not first
-    assert second.service_token_hashes["crm-service"] == MINI_TOKEN_HASH
-    # 轮换后旧 token 不再匹配、新 token 匹配
-    assert verify_service_token(TEST_MINI_TOKEN, second.service_token_hashes["crm-service"])
-    assert not verify_service_token(TEST_CRM_TOKEN, second.service_token_hashes["crm-service"])
+    assert second.service_token_hashes["crm-service"] == frozenset({MINI_TOKEN_HASH})
+    # 轮换后 crm-service 只认 mini 的 token（互换语义）
+    assert lookup_service_by_token(TEST_MINI_TOKEN, second.service_token_hashes) == "crm-service"
+    assert lookup_service_by_token(TEST_CRM_TOKEN, second.service_token_hashes) == "mini-program-service"
+
+
+def test_provider_rotation_window_both_tokens_resolve():
+    """README 轮换步骤第 2 步的行为：过渡窗口内新旧凭证同时解析到同一服务."""
+    env = dict(TEST_ENV)
+    env[ENV_SERVICE_TOKENS] = (
+        f"crm-service:{CRM_TOKEN_HASH},crm-service:{CRM_ROTATED_TOKEN_HASH},"
+        f"mini-program-service:{MINI_TOKEN_HASH},"
+        f"audit-service:{AUDIT_TOKEN_HASH}"
+    )
+    settings = load_settings(env)
+    assert lookup_service_by_token(TEST_CRM_TOKEN, settings.service_token_hashes) == "crm-service"
+    assert (
+        lookup_service_by_token(TEST_CRM_ROTATED_TOKEN, settings.service_token_hashes)
+        == "crm-service"
+    )
+    # 第 4 步：移除旧摘要后，旧凭证不再解析，新凭证继续可用
+    env[ENV_SERVICE_TOKENS] = (
+        f"crm-service:{CRM_ROTATED_TOKEN_HASH},"
+        f"mini-program-service:{MINI_TOKEN_HASH},"
+        f"audit-service:{AUDIT_TOKEN_HASH}"
+    )
+    after = load_settings(env)
+    assert lookup_service_by_token(TEST_CRM_TOKEN, after.service_token_hashes) is None
+    assert (
+        lookup_service_by_token(TEST_CRM_ROTATED_TOKEN, after.service_token_hashes)
+        == "crm-service"
+    )
 
 
 def test_provider_reloads_when_secret_changes():
@@ -161,10 +224,10 @@ def test_provider_reloads_when_secret_changes():
     env = dict(TEST_ENV)
     provider = GatewaySettingsProvider(env)
     first = provider.get()
-    env[ENV_USER_SIG_SECRET] = "rotated-secret-Qw7eRt"
+    env[ENV_USER_SIG_SECRET] = TEST_SIG_SECRET_ROTATED
     second = provider.get()
     assert second is not first
-    assert second.user_sig_secret == "rotated-secret-Qw7eRt"
+    assert second.user_sig_secrets == (TEST_SIG_SECRET_ROTATED,)
 
 
 def test_provider_recovers_after_config_becomes_valid():
@@ -174,4 +237,4 @@ def test_provider_recovers_after_config_becomes_valid():
     with pytest.raises(GatewayConfigError):
         provider.get()
     env[ENV_SERVICE_TOKENS] = f"crm-service:{CRM_TOKEN_HASH}"
-    assert provider.get().service_token_hashes["crm-service"] == CRM_TOKEN_HASH
+    assert provider.get().service_token_hashes["crm-service"] == frozenset({CRM_TOKEN_HASH})

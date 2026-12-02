@@ -58,3 +58,8 @@ def create_app(
         return {"caller_service": ctx.caller_service, "quota_remaining": 0}
 
     return app
+
+
+# 手工联调入口：export 四个环境变量后 `uvicorn stub_app:app --port 8000`.
+# 配置缺失不影响导入（provider 每次请求现读），所以这里直接构造是安全的。
+app = create_app()

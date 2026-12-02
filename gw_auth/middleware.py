@@ -16,16 +16,13 @@
 from __future__ import annotations
 
 import logging
-from typing import Awaitable, Callable
 
-from starlette.requests import Request
-from starlette.responses import Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from .config import ENV_KILL_SWITCH, GatewayConfigError, GatewaySettingsProvider, kill_switch_enabled
+from .config import GatewayConfigError, GatewaySettingsProvider, kill_switch_enabled
 from .context import STATE_ATTR, GatewayContext
 from .errors import error_response
-from .signing import extract_bearer, lookup_service_by_token, verify_user_sig
+from .signing import extract_bearer, lookup_service_by_token, verify_user_sig_any
 
 logger = logging.getLogger("gw_auth")
 
@@ -105,7 +102,9 @@ class GatewayAuthMiddleware:
         if (
             not user_id
             or not user_sig
-            or not verify_user_sig(settings.user_sig_secret, user_id, user_sig)
+            or not verify_user_sig_any(
+                settings.user_sig_secrets, user_id, user_sig
+            )
         ):
             # 记录 caller_service 便于定位上游，绝不记录签名值
             logger.info(

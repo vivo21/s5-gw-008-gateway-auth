@@ -8,7 +8,12 @@ from .context import GatewayContext
 from .errors import error_payload, error_response
 from .middleware import GatewayAuthMiddleware
 from .authorization import require_feature
-from .signing import sha256_hex, sign_user_id, verify_user_sig, verify_service_token
+from .signing import (
+    sha256_hex,
+    sign_user_id,
+    verify_service_token,
+    verify_user_sig_any,
+)
 
 __all__ = [
     "GatewayAuthMiddleware",
@@ -21,6 +26,6 @@ __all__ = [
     "require_feature",
     "sha256_hex",
     "sign_user_id",
-    "verify_user_sig",
     "verify_service_token",
+    "verify_user_sig_any",
 ]
