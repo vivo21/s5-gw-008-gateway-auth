@@ -1,0 +1,9 @@
+# 本单运行与测试所需依赖。下限取自本机实测通过的版本，上限不锁，
+# 便于验收方用较新的补丁版本复现（API 均为长期稳定面）。
+# 实测环境：Python 3.13.14 / FastAPI 0.165.0 / Starlette 1.10.0 / httpx 0.28.1 / pytest 9.2.0
+fastapi>=0.110
+starlette>=0.36
+httpx>=0.27
+pytest>=8.0
+# 仅 audit/smoke_uvicorn.py（真起服务的端到端冒烟）需要
+uvicorn>=0.29

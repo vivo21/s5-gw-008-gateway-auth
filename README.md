@@ -14,22 +14,23 @@
 ## 1. 运行与测试
 
 ```bash
-python -m pytest              # 全部测试
-python -m pytest -v           # 看每条用例名
+pip install -r requirements.txt   # fastapi / starlette / httpx / pytest / uvicorn
+python -m pytest                  # 全部测试
+python -m pytest -v               # 看每条用例名
 ```
 
 无需 `pip install -e`：根目录 `conftest.py` 已把仓库根加入 `sys.path`，
-全新 clone 后直接跑即可。
+全新 clone 后装完依赖直接跑即可。
 
 测试产物 `pytest-logs/run.log` 由 pytest 自动落盘（`pytest.ini` 配置），
 用于验收标准 4 的日志脱敏检查。
 
 ```
-92 passed in 0.89s
+97 passed in 0.91s
 ```
 
 （2026-12-02 本机实跑，Python 3.13.14，`python -m pytest` 输出的汇总行；
-耗时随机器负载在约 0.85–0.97s 间抖动，用例数 92 恒定。
+耗时随机器负载在约 0.85–1.10s 间抖动，用例数 97 恒定。
 用例与验收标准的对应关系见 §6 映射表。）
 
 两条独立审计脚本（不属于测试，供复核方直接复现）：
@@ -194,7 +195,7 @@ def quota(ctx=Depends(require_feature("ai.quota.read", provider))): ...
 | # | 验收标准 | 测试文件 · 用例 |
 |---|---|---|
 | 1 | 无凭证 401 / 凭证错误 401 / 越权 403 | `tests/test_ac1_service_credentials_and_feature_authz.py`：`test_ac1_no_authorization_header_returns_401`、`test_ac1_wrong_token_returns_401`、`test_ac1_unauthorized_feature_returns_403` |
-| 2 | `X-User-Sig` 被篡改返回 401 | `tests/test_ac2_user_signature.py`：`test_ac2_tampered_signature_returns_401`（另覆盖换 user_id、换密钥、删头、畸形 hex） |
+| 2 | `X-User-Sig` 被篡改返回 401 | `tests/test_ac2_user_signature.py`：`test_ac2_tampered_signature_returns_401`（另覆盖换 user_id、换密钥、删头、畸形 hex、**非 ASCII 字节**——`test_ac2_non_ascii_signature_returns_401_not_500`） |
 | 3 | `GW_KILL_SWITCH=true` 后任意功能 503 且 `error.code = GW_DISABLED` | `tests/test_ac3_kill_switch.py`：`test_ac3_kill_switch_true_blocks_every_feature`（逐端点参数化） |
 | 4 | 测试运行日志搜不到测试凭证（测试断言） | `tests/test_ac4_logs_have_no_credentials.py`：进程内 handler 断言 + 落盘 `run.log` 扫描 + 外部脚本 `audit/check_log_clean.py` 三路 |
 
@@ -207,7 +208,7 @@ def quota(ctx=Depends(require_feature("ai.quota.read", provider))): ...
 
 ### 测试有效性反向验证（mutcheck）
 
-`python audit/mutcheck.py` 把实现故意改坏 12 种典型缺陷，逐个确认测试**必须变红**：
+`python audit/mutcheck.py` 把实现故意改坏 13 种典型缺陷，逐个确认测试**必须变红**：
 
 ```
 M1  凭证比较改回 ==                 CAUGHT
@@ -222,7 +223,8 @@ M9  接受摘要本身当凭证              CAUGHT
 M10 轮换窗口只认第一条摘要          CAUGHT
 M11 头名不做小写归一                CAUGHT
 M12 重复鉴权头改成取末值宽容处理    CAUGHT
-12/12 mutations caught
+M13 签名校验退回 str 版无格式门     CAUGHT
+13/13 mutations caught
 ```
 
 > M3 是实测中真实抓到的覆盖洞：最初的 AC4 用例用随意字符串去打 401，
@@ -231,6 +233,12 @@ M12 重复鉴权头改成取末值宽容处理    CAUGHT
 > M11 同样抓到一个真洞：第一版大小写用例通过 TestClient 传大写头名，
 > 但 httpx 在传输层就把头名转成小写，等于没测——删掉 `.lower()` 测试仍绿。
 > 已改为绕过 HTTP 客户端、直接向 ASGI 应用喂原始 scope 的大小写混排头。
+>
+> M13 对应交付前复核发现的一个真缺陷：`hmac.compare_digest` 的 **str** 版本
+> 遇到含非 ASCII 的字符串会抛 `TypeError`。签名取自来请求头，任何客户端塞一个
+> 中文/emoji 签名就能把「签名被篡改」打成 **500**，既违反 AC2 的 401 要求，
+> 也让失败关闭退化成崩溃。现已改为「64 位 hex 形状门 + bytes 比较」，
+> 并由 `test_ac2_non_ascii_signature_returns_401_not_500` 守住回归。
 
 ### 独立校验（期望值不由实现自证）
 
@@ -259,3 +267,12 @@ printf '%s' 'u-2f7c9a' | openssl dgst -sha256 -hmac 'gwtest-sig-secret-Mz3qLp' -
 - 熔断开关每请求现读环境变量，因此改 `GW_KILL_SWITCH` 需要进程能读到新值
   （重启或注入）；`GW_KILL_SWITCH` 不参与配置解析缓存判定，
   所以其余配置写坏时熔断仍然生效。
+- **`X-User-Id` 必须是 ASCII**。HTTP 头按 RFC 7230 是字节串，ASGI 层以
+  latin-1 映射为字符串，UTF-8 中文 id 到这里会变成另一串字符、签名必然对不上
+  （返回 401，不会误放行）。上游若用非 ASCII 身份，请改用 ASCII 标识
+  （UUID / 数字 id）或先做 percent-encoding。`sign_user_id()` 本身按 UTF-8
+  字节计算，函数级支持非 ASCII（`test_signature_matches_openssl_vector` 有向量），
+  但 HTTP 传输层不做隐式转码。
+- 签名校验对**形状**做前置判断（必须 64 位 hex）：格式非法的输入直接判负。
+  形状不是秘密（本节已公开约定），因此不构成侧信道；这一步同时挡掉了
+  「非 ASCII 签名导致 `compare_digest` 抛 `TypeError` → 500」的缺陷。

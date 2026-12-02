@@ -9,7 +9,24 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import re
 from typing import Mapping
+
+# 签名/摘要只可能是 64 位小写十六进制；形状门用它，见 verify_user_sig_any
+_HEX64 = re.compile(r"\A[0-9a-f]{64}\Z")
+
+
+def _compare_hex(expected: str, candidate: str) -> bool:
+    """常量时间比较两个 hex 串，一律按 UTF-8 字节比较.
+
+    为什么不用 str 版 hmac.compare_digest：它遇到含非 ASCII 字符的 str 会直接
+    抛 TypeError。签名来自请求头，任何客户端都能塞中文/emoji 进去——那会把一次
+    「签名被篡改」变成 500（违反 AC2「篡改返回 401」），并且让失败关闭退化成崩溃。
+    bytes 版对任意字节都返回布尔值，且长度不同时也是常量时间返回 False。
+    """
+    return hmac.compare_digest(
+        expected.encode("utf-8"), candidate.encode("utf-8")
+    )
 
 
 def sha256_hex(text: str) -> str:
@@ -27,7 +44,7 @@ def verify_service_token(token: str, expected_hash_hex: str) -> bool:
     token 为空串也走比较（比较空摘要），不提前返回，避免"存在性"时序差。
     """
     candidate = sha256_hex(token)
-    return hmac.compare_digest(candidate, expected_hash_hex)
+    return _compare_hex(expected_hash_hex, candidate)
 
 
 def sign_user_id(secret: str, user_id: str) -> str:
@@ -45,10 +62,15 @@ def verify_user_sig_any(secrets, user_id: str, sig: str) -> bool:
     if not sig:
         return False
     normalized = sig.strip().lower()
+    # 形状门：签名只可能是 64 位 hex。长度/字符集不对的输入在这里就判负——
+    # 这不是秘密信息（README 公开写了格式），提前返回不构成侧信道；
+    # 反而能挡住「非 ASCII 签名」这类根本不可能合法的输入。
+    if not _HEX64.match(normalized):
+        return False
     found = False
     for secret in secrets:
         # 不提前 break：命中后仍走完剩余密钥，避免"第几个密钥命中"的时序差
-        if hmac.compare_digest(sign_user_id(secret, user_id), normalized):
+        if _compare_hex(sign_user_id(secret, user_id), normalized):
             found = True
     return found
 

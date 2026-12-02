@@ -152,3 +152,72 @@ def test_signature_agrees_with_openssl_for_many_random_ids():
         assert proc.returncode == 0, proc.stderr.decode()
         external = proc.stdout.decode().split("=")[-1].strip()
         assert sign_user_id(secret, user) == external, user
+
+
+# 非 ASCII 签名回归：httpx 在构造请求时就拒绝非 ASCII 头值，所以这里绕过客户端，
+# 直接向 ASGI 应用喂原始字节——真实服务器（h11）也是这样把字节交给应用层的。
+@pytest.mark.parametrize(
+    "raw_sig",
+    [
+        "签名中文".encode("utf-8"),      # UTF-8 中文
+        "\U0001f600".encode("utf-8"),    # emoji
+        b"aaaaaaaa\xe9",                 # latin-1 高位字节（非法 UTF-8）
+        b"\x80\x81",                     # 裸高位字节
+        b"a" * 64 + b"\xe9",             # 长度对但尾部非 ASCII
+    ],
+    ids=["utf8-chinese", "utf8-emoji", "latin1-high", "lone-high", "long-with-high"],
+)
+def test_ac2_non_ascii_signature_returns_401_not_500(raw_sig):
+    """AC2 边界：签名里塞非 ASCII 字节必须 401，不能 500.
+
+    背景（实测发现并修复的缺陷）：hmac.compare_digest 的 **str** 版本遇到含非 ASCII
+    的字符串会抛 TypeError。签名来自请求头，任何客户端都能塞中文/emoji，那会把
+    「签名被篡改」打成 500——既违反 AC2 的 401 要求，也让失败关闭退化成崩溃。
+    实现改为 hex 形状门 + bytes 比较后，这条守住回归。
+    """
+    import asyncio
+
+    app = _asgi_app()
+
+    async def receive() -> dict:
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    messages: list[dict] = []
+
+    async def send(message: dict) -> None:
+        messages.append(message)
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": "2.3"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": ENDPOINT,
+        "raw_path": ENDPOINT.encode(),
+        "query_string": b"",
+        "root_path": "",
+        "client": ("127.0.0.1", 45678),
+        "server": ("testserver", 80),
+        "headers": [
+            (b"authorization", f"Bearer {TEST_CRM_TOKEN}".encode()),
+            (b"x-user-id", USER_ID.encode()),
+            (b"x-user-sig", raw_sig),
+        ],
+    }
+    asyncio.run(app(scope, receive, send))
+
+    start = next(m for m in messages if m["type"] == "http.response.start")
+    body = b"".join(
+        m.get("body", b"") for m in messages if m["type"] == "http.response.body"
+    )
+    assert start["status"] == 401, body.decode("utf-8", "replace")
+    assert b"GW_INVALID_USER_SIG" in body
+
+
+def _asgi_app():
+    from gw_auth import GatewaySettingsProvider
+    from oracle_vectors import TEST_ENV
+    from stub_app import create_app
+
+    return create_app(GatewaySettingsProvider(dict(TEST_ENV)))

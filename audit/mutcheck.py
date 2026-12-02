@@ -22,7 +22,7 @@ MUTATIONS: list[tuple[str, str, str, str, str]] = [
         "M1",
         "凭证比较改回 == （违反『常量时间比较』要求）",
         "gw_auth/signing.py",
-        "    candidate = sha256_hex(token)\n    return hmac.compare_digest(candidate, expected_hash_hex)",
+        "    candidate = sha256_hex(token)\n    return _compare_hex(expected_hash_hex, candidate)",
         "    candidate = sha256_hex(token)\n    return candidate == expected_hash_hex",
     ),
     (
@@ -78,8 +78,8 @@ MUTATIONS: list[tuple[str, str, str, str, str]] = [
         "M9",
         "把存储的摘要本身当凭证接受（摘要重放防线失效）",
         "gw_auth/signing.py",
-        "    candidate = sha256_hex(token)\n    return hmac.compare_digest(candidate, expected_hash_hex)",
-        "    candidate = sha256_hex(token)\n    return hmac.compare_digest(candidate, expected_hash_hex) or hmac.compare_digest(token, expected_hash_hex)",
+        "    candidate = sha256_hex(token)\n    return _compare_hex(expected_hash_hex, candidate)",
+        "    candidate = sha256_hex(token)\n    return _compare_hex(expected_hash_hex, candidate) or hmac.compare_digest(token.encode(), expected_hash_hex.encode())",
     ),
     (
         "M10",
@@ -102,6 +102,13 @@ MUTATIONS: list[tuple[str, str, str, str, str]] = [
         "        if name in out:\n            duplicates.add(name)\n            continue\n        out[name] = raw_value.decode(\"latin-1\")",
         "        out[name] = raw_value.decode(\"latin-1\")",
     ),
+    (
+        "M13",
+        "签名校验退回「str 版 compare_digest 且无格式门」（非 ASCII 签名打成 500）",
+        "gw_auth/signing.py",
+        "    if not _HEX64.match(normalized):\n        return False\n    found = False\n    for secret in secrets:\n        # 不提前 break：命中后仍走完剩余密钥，避免\"第几个密钥命中\"的时序差\n        if _compare_hex(sign_user_id(secret, user_id), normalized):\n            found = True\n    return found",
+        "    found = False\n    for secret in secrets:\n        if hmac.compare_digest(sign_user_id(secret, user_id), normalized):\n            found = True\n    return found",
+    ),
 ]
 
 TARGET_TESTS = {
@@ -117,6 +124,7 @@ TARGET_TESTS = {
     "M10": "tests/test_config_parsing.py::test_parse_service_tokens_allows_two_hashes_for_same_service",
     "M11": "tests/test_middleware_ordering.py::test_header_names_are_case_insensitive",
     "M12": "tests/test_middleware_ordering.py::test_duplicate_auth_headers_are_rejected",
+    "M13": "tests/test_ac2_user_signature.py::test_ac2_non_ascii_signature_returns_401_not_500",
 }
 
 
